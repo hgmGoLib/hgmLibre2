@@ -1833,16 +1833,6 @@ void DFA::StblClear() {
 
 #if RE2_DFA_ARENA_GROW
 
-// ArenaNextCap arena 下一档容量: 1MB 以下翻倍 (小 DFA 少扩几次), 1MB 起每次 +25%。
-// 为什么不一路翻倍 (2026-11-24 · asc perfRatchet 测量): 一进程 73 个 set 的 arena 合计 171MB,
-// 其中真用到的只有 126MB —— 翻倍让每块平均空着 1/4, 最坏空一半。Windows 上大块 HeapAlloc
-// 整块提交 (commit), 空着的那截照算进私有字节; 扩容时 HeapReAlloc 搬家还要"旧 + 新"同时在世,
-// 翻倍的那一下峰值是 3 倍旧块。+25% 把平均空置压到约 1/10, 代价是多扩几次 (每次重定位 O(状态数),
-// 不丢缓存, 不是 flush)。
-static inline size_t ArenaNextCap(size_t c) {
-  return c * 2;  // 临时: 真机对照退回一路翻倍 (计划 20261125_000330 S1/S2), S2 后按结论定 · 原: c < (size_t(1) << 20) ? c * 2 : c + c / 4;
-}
-
 // 把 arena 扩到至少还能再放下 need 字节。必须在 cache_mutex_ 写锁下调用 (没有读者)。
 // realloc: 大块内存在 glibc 下走 mremap, 通常不用"旧+新同时在世", 峰值不会翻倍;
 // 真搬家了就按位移量把三处 State* 重定位 —— next_ 槽存的是偏移, 不用动。
@@ -1853,7 +1843,7 @@ bool DFA::GrowArena(size_t need) {
   if (newcap > arena_max_)
     newcap = arena_max_;
   while (newcap < arena_len_ + need) {
-    newcap = ArenaNextCap(newcap);
+    newcap *= 2;
     if (newcap >= arena_max_) { newcap = arena_max_; break; }
   }
   if (newcap <= arena_cap_)
@@ -1907,7 +1897,7 @@ bool DFA::GrowIArena(size_t need) {
   if (newcap > iarena_max_)
     newcap = iarena_max_;
   while (newcap < iarena_len_ + need) {
-    newcap = ArenaNextCap(newcap);
+    newcap *= 2;
     if (newcap >= iarena_max_) { newcap = iarena_max_; break; }
   }
   if (newcap <= iarena_cap_)
