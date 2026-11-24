@@ -1840,7 +1840,7 @@ void DFA::StblClear() {
 // 翻倍的那一下峰值是 3 倍旧块。+25% 把平均空置压到约 1/10, 代价是多扩几次 (每次重定位 O(状态数),
 // 不丢缓存, 不是 flush)。
 static inline size_t ArenaNextCap(size_t c) {
-  return c < (size_t(1) << 20) ? c * 2 : c + c / 4;
+  return c * 2;  // 临时: 真机对照退回一路翻倍 (计划 20261125_000330 S1/S2), S2 后按结论定 · 原: c < (size_t(1) << 20) ? c * 2 : c + c / 4;
 }
 
 // 把 arena 扩到至少还能再放下 need 字节。必须在 cache_mutex_ 写锁下调用 (没有读者)。
